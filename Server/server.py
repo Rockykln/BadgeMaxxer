@@ -33,7 +33,7 @@ STREAMER_STATS = STREAMER_DIR / "streamer_stats.json"
 WATCHER_SCRIPT = WORKSPACE_DIR / "Watcher" / "stream_watcher.py"
 GAMETIME_SCRIPT = WORKSPACE_DIR / "GameTime" / "GameTime.py"
 VENV_PYTHON = WORKSPACE_DIR / ".venv" / "bin" / "python"
-RELEASES = "https://github.com/ItzMeShadow999/BadgeMaxxer/releases"
+RELEASES = "https://github.com/Rockykln/BadgeMaxxer/releases"
 USER_AGENT = "BadgeMaxxer-server"
 GITHUB_DEVICE_URL = "https://github.com/login/device"
 

@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 
-OWNER="ItzMeShadow999"
-REPO="badgemaxxer"
+OWNER="Rockykln"
+REPO="BadgeMaxxer"
 TAG="${BADGEMAXXER_TAG:-}"
 RELEASES="https://github.com/$OWNER/$REPO/releases"
 DIR="${BADGEMAXXER_DIR:-$HOME/BadgeMaxxer}"
