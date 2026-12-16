@@ -612,7 +612,7 @@ def stream_args(cfg: dict[str, Any]) -> list[str]:
     return args + ["--channel", cfg["channel"] or "auto"]
 
 
-def mode_label(cfg: dict[str, Any], bm: Any = None) -> str:
+def mode_label(cfg: dict[str, Any]) -> str:
     labels = {2: "1 hour on, 15 min break, repeat", 3: "2 hours on, 15 min break, repeat",
               4: "10 hours on, 30 min break, repeat"}
     if cfg["mode"] == 5:
@@ -1200,6 +1200,10 @@ def delete_workspace() -> str:
         bm = load_bm()
         for name in (*bm.SECRET_FIELDS, "watcher_token"):
             bm.secret_store.discard(name)
+        for slot in bm.account_slots():
+            if slot != bm.PRIMARY_STATE_PATH:
+                for name in bm.SECRET_FIELDS:
+                    bm.secret_store.discard(name, slot.stem)
     except Exception:
         pass
     try:
@@ -1803,7 +1807,7 @@ class ServerTray:
         self.errors, self.errors_at = 0, 0.0
         self.badges: list[tuple[str, str]] = []
         self.badges_due, self.badges_busy = 0.0, False
-        self.badges_seen: dict[int, tuple[float, datetime]] = {}
+        self.badges_seen: dict[int, tuple[float, str]] = {}
         self.bm: Any = None
         self.bm_lock = threading.Lock()
         self.icon = tray.Tray(TRAY_ID, "BadgeMaxxer", on_activate=lambda: self.terminal("status", hold=True))
@@ -1818,25 +1822,9 @@ class ServerTray:
     def fetch_badges(self) -> None:
         try:
             bm = self.main_module()
-            app = open_app(bm, load_config())
-            if not app.state.token:
-                raise RuntimeError("no saved Discord login")
-            rows = bm.badge_progress(app._fetch_badges(app._account_props()))
-        except urllib.error.HTTPError as exc:
-            self.badges = [("badge:error", f"Badges: not available (HTTP {exc.code})")]
+            self.badges = bm.tray_badges(open_app(bm, load_config()), self.badges_seen)
         except (Exception, SystemExit) as exc:
-            self.badges = [("badge:error", f"Badges: not available ({getattr(exc, 'reason', exc)})")]
-        else:
-            now, lines = datetime.now(), []
-            for badge_id, line, value in rows:
-                line = re.sub(r"\s*\bfor others\b", "", line)
-                before = self.badges_seen.get(badge_id)
-                if before and value is not None and value > before[0]:
-                    line += f" (+{value - before[0]:g} since {before[1]:%H:%M})"
-                if value is not None:
-                    self.badges_seen[badge_id] = (value, now)
-                lines.append((f"badge:{badge_id}", line))
-            self.badges = lines or [("badge:error", "Badges: no level badges on this account yet")]
+            self.badges = [("badge:error", f"Badges: not available ({exc})")]
         finally:
             self.badges_busy = False
             self.wake.set()

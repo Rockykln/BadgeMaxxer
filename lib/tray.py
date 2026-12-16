@@ -645,7 +645,7 @@ class Tray:
             "AttentionIconPixmap": ("a(iiay)", []),
             "AttentionMovieName": ("s", ""),
             "ToolTip": ("(sa(iiay)ss)", ("", [], title, "\n".join(lines))),
-            "ItemIsMenu": ("b", False),
+            "ItemIsMenu": ("b", self.on_activate is None),
             "Menu": ("o", _MENU_PATH),
         }
 
