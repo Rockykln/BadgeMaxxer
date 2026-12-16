@@ -870,6 +870,71 @@ class PosixWatcherProcess:
         return self.terminal.poll()
 
 
+def _streams_for(args: list[str], account: str) -> bool:
+    return any(os.path.basename(a) == "Streamer.js" for a in args) and any(
+        a == "--expect" and i + 1 < len(args) and args[i + 1] == account for i, a in enumerate(args))
+
+
+def streamers_elsewhere(account: str) -> list[tuple[int, bool]]:
+    if not account or os.name == "nt":
+        return []
+    found: list[tuple[int, bool]] = []
+    try:
+        entries = [entry for entry in os.listdir("/proc") if entry.isdigit()]
+    except OSError:
+        entries = []
+    if entries:
+        for entry in entries:
+            try:
+                with open(f"/proc/{entry}/cmdline", "rb") as fh:
+                    args = fh.read().decode("utf-8", "ignore").split("\0")
+            except OSError:
+                continue
+            if not _streams_for(args, account):
+                continue
+            try:
+                with open(f"/proc/{entry}/cgroup", encoding="utf-8") as fh:
+                    service = "badgemaxxer-streamer.service" in fh.read()
+            except OSError:
+                service = False
+            found.append((int(entry), service))
+        return found
+    try:
+        out = subprocess.run(["ps", "-A", "-ww", "-o", "pid=,command="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    for line in out.splitlines():
+        pid, _, command = line.strip().partition(" ")
+        if pid.isdigit() and _streams_for(command.split(), account):
+            found.append((int(pid), False))
+    return found
+
+
+def badge_progress(badges: list) -> list[tuple[int, str, float | None]]:
+    by_id = {b.get("badge_id"): b for b in badges if isinstance(b, dict)}
+    rows = []
+    for badge_id in (i for i in LEVEL_BADGE_IDS if i in by_id):
+        badge = by_id[badge_id]
+        tiers = {t.get("key"): t for t in badge.get("tiers") or [] if isinstance(t, dict)}
+        current = (tiers.get(badge.get("current_tier")) or {}).get("name") or "none"
+        line = f"{badge.get('name')}: {badge.get('info_label') or '-'} · tier {current}"
+        upcoming = tiers.get(badge.get("next_tier"))
+        if upcoming:
+            need = (upcoming.get("requirements") or [{}])[0]
+            line += f" · next {upcoming.get('name')} at {need.get('threshold')} {need.get('unit', '')}".rstrip()
+        elif badge.get("current_tier"):
+            line += " · highest tier"
+        if badge.get("hidden"):
+            line += " · hidden on profile"
+        progress = badge.get("progress") if isinstance(badge.get("progress"), list) else []
+        try:
+            value = float(progress[0].get("current"))
+        except (IndexError, AttributeError, TypeError, ValueError):
+            value = None
+        rows.append((badge_id, line, value if value is not None and math.isfinite(value) else None))
+    return rows
+
+
 def open_tab_posix(argv: list[str], cwd: str, title: str) -> tuple[subprocess.Popen, str] | None:
     env = os.environ
     if env.get("TERMINAL", "").strip() and (env.get("DISPLAY") or env.get("WAYLAND_DISPLAY")):
@@ -4263,23 +4328,11 @@ class ApplicationController:
         except Exception as exc:
             T.log(f"{T.COLOR_MUTED}Badge progress is not available ({exc}).{T.COLOR_RESET}")
             return
-        by_id = {b.get("badge_id"): b for b in badges if isinstance(b, dict)}
-        rows = [by_id[i] for i in LEVEL_BADGE_IDS if i in by_id]
+        rows = badge_progress(badges)
         if not rows:
             return
         T.log("Badge progress:")
-        for badge in rows:
-            tiers = {t.get("key"): t for t in badge.get("tiers") or [] if isinstance(t, dict)}
-            current = (tiers.get(badge.get("current_tier")) or {}).get("name") or "none"
-            line = f"{badge.get('name')}: {badge.get('info_label') or '-'} · tier {current}"
-            upcoming = tiers.get(badge.get("next_tier"))
-            if upcoming:
-                need = (upcoming.get("requirements") or [{}])[0]
-                line += f" · next {upcoming.get('name')} at {need.get('threshold')} {need.get('unit', '')}".rstrip()
-            elif badge.get("current_tier"):
-                line += " · highest tier"
-            if badge.get("hidden"):
-                line += " · hidden on profile"
+        for _, line, _ in rows:
             T.log(f"  {T.COLOR_PRIMARY}•{T.COLOR_RESET} {line}")
 
     def run_gateway_live_streamer(self, args: list[str], plan: str) -> None:
@@ -4290,6 +4343,17 @@ class ApplicationController:
             C.warn("streamer", "already running for this account in its window, stop it there first (type end, then press enter to close it)")
             self._pause()
             return
+        elsewhere = streamers_elsewhere(account)
+        if elsewhere:
+            if any(service for _, service in elsewhere):
+                C.warn("streamer", "this account already streams in the BadgeMaxxer server mode on this machine.")
+                C.info("Stop that stream first with: badgemaxxer stop")
+            else:
+                C.warn("streamer", f"this account already streams in another window (process {elsewhere[0][0]}). Stop it there first.")
+            C.info("Two streams on one account get in each other's way and neither counts reliably.")
+            print()
+            if arrow_menu("Stream anyway?", ["No, back to the Main menu", "Yes, start a second stream"]) != 1:
+                return
         proc = self._open_streamer(args)
         if proc is not None:
             self.streamers[account] = proc
@@ -4652,7 +4716,9 @@ class ApplicationController:
                 presence.set("Idling in the main menu")
             saved = sum(1 for slot in account_slots() if read_slot_token(slot))
             more = f"{T.COLOR_MUTED} · {saved} saved" if saved > 1 else ""
-            T.log(f"Account: {T.COLOR_PRIMARY}{self.account_name or 'unknown'}{T.COLOR_TEXT}{more}")
+            sid = extract_account_snowflake(self.state.token)
+            uid = f" · ID {sid}" if sid and self.account_name != f"ID {sid}" else ""
+            T.log(f"Account: {T.COLOR_PRIMARY}{self.account_name or 'unknown'}{T.COLOR_TEXT}{uid}{more}")
             T.log(f"Detectable Titles: {T.COLOR_PRIMARY}{len(self.catalog)}{T.COLOR_TEXT}")
             T.log(f"Cumulative Logged: {T.COLOR_PRIMARY}{self.state.total_games_claimed}{T.COLOR_TEXT} titles · {T.COLOR_PRIMARY}{self.state.total_hours_claimed:,.1f}h{T.COLOR_TEXT} playtime")
             stream_hours, stream_sessions = self._streamer_totals()
