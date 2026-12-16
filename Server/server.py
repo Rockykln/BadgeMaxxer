@@ -314,6 +314,9 @@ def load_bm() -> Any:
     module = importlib.util.module_from_spec(spec)
     sys.modules["badgemaxxer_main"] = module
     spec.loader.exec_module(module)
+    store = getattr(module, "secret_store", None)
+    if store is not None and not store._keyring_tool_present():
+        store._warned.setdefault("nostore", "no desktop keyring here, the login is stored in plaintext with mode 0600")
     return module
 
 
@@ -533,6 +536,72 @@ def write_launcher() -> Path:
 
 def on_path(path: Path) -> bool:
     return str(path.parent) in os.environ.get("PATH", "").split(os.pathsep)
+
+
+def login_path_has(folder: Path) -> bool | None:
+    shell = os.environ.get("SHELL") or "/bin/sh"
+    try:
+        done = subprocess.run([shell, "-lc", 'echo "$PATH"'], capture_output=True, text=True, timeout=10,
+                              stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    lines = done.stdout.strip().splitlines()
+    if done.returncode or not lines:
+        return None
+    return str(folder) in re.split(r"[:\s]+", lines[-1])
+
+
+def path_hint(launcher: Path) -> list[str]:
+    if on_path(launcher):
+        return []
+    short = str(launcher).replace(str(Path.home()), "~", 1)
+    if login_path_has(launcher.parent) is False:
+        return [f"{short.rsplit('/', 1)[0]} is not on your PATH, add it once:",
+                "  echo 'export PATH=\"$HOME/.local/bin:$PATH\"' >> ~/.profile",
+                "then log out and back in. Until then use the full path, for example: " + f"{short} status"]
+    return ["log out and back in once (exit, then ssh in again), then the badgemaxxer commands work.",
+            f"Until then use the full path, for example: {short} status"]
+
+
+def command_rows(cfg: dict[str, Any], full: bool) -> list[tuple[str, str]]:
+    rows = [("badgemaxxer status", "what runs, LIVE, hours, next Game Time"),
+            ("badgemaxxer logs", "live log (ctrl+c stops showing it)"),
+            ("badgemaxxer errors", "only errors of the last 24 hours, with hints"),
+            ("badgemaxxer stop | start | restart", "stop stays off after a reboot, start turns it on again"),
+            ("badgemaxxer kill", "hard stop when stop hangs"),
+            ("badgemaxxer update", "newest release, then the services run again"),
+            ("badgemaxxer check", "network check (IP, ports, Discord)")]
+    if cfg["tray"]:
+        rows.append(("badgemaxxer tray", "show the tray icon again after Quit tray"))
+    rows += [("badgemaxxer setup", "change these settings"),
+             ("badgemaxxer uninstall", "remove the services and the command, asks whether to delete the folder")]
+    if full:
+        rows += [("badgemaxxer gametime", "send today's Game Time now"),
+                 ("badgemaxxer version", "show the version"),
+                 ("badgemaxxer <command> --help", "options of one command, for example: badgemaxxer logs --help")]
+    else:
+        rows.append(("badgemaxxer help", "all commands"))
+    return rows
+
+
+def print_commands(cfg: dict[str, Any], full: bool) -> None:
+    for cmd, what in command_rows(cfg, full):
+        print(f"  {paint(92, cmd.ljust(36))} {what}")
+    hint = path_hint(launcher_path())
+    if hint:
+        print()
+        warn("command", hint[0])
+        for line in hint[1:]:
+            info(" " * 11 + line)
+
+
+def cmd_help(args: argparse.Namespace) -> int:
+    title(f"BadgeMaxxer {app_version()} · server mode, commands")
+    if not configured():
+        warn("setup", "not set up yet, start with: badgemaxxer setup")
+    print_commands(load_config(), full=True)
+    print()
+    return EXIT_OK
 
 
 def stream_args(cfg: dict[str, Any]) -> list[str]:
@@ -1052,7 +1121,7 @@ def cmd_update(args: argparse.Namespace) -> int:
 
 def cmd_post_update(args: argparse.Namespace) -> int:
     cfg = load_config()
-    if cfg["streamer"]:
+    if configured() and cfg["streamer"]:
         bm = load_bm()
         app = open_app(bm, cfg)
         if not app._streamer_preflight():
@@ -1095,10 +1164,49 @@ def cmd_uninstall(args: argparse.Namespace) -> int:
         CONFIG_PATH.unlink()
     except OSError:
         pass
-    info(f"The BadgeMaxxer folder {WORKSPACE_DIR} stays, with your login and stats. Delete it yourself if you do not need it.")
+    if ask_delete_folder():
+        error = delete_workspace()
+        if error:
+            fail("folder", error)
+        else:
+            ok("folder", f"deleted {WORKSPACE_DIR} with the login, stats and settings")
+            if str(Path(os.environ.get("PWD", "/"))).startswith(str(WORKSPACE_DIR)):
+                info("This terminal was inside that folder, run: cd ~")
+    else:
+        info(f"The BadgeMaxxer folder {WORKSPACE_DIR} stays, with your login and stats.")
     if linger_on():
         info(f"Linger stays on for {user_name()}, turn it off with: loginctl disable-linger")
     return EXIT_OK
+
+
+def ask_delete_folder() -> bool:
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return False
+    info(f"The BadgeMaxxer folder {WORKSPACE_DIR} still has your Discord login, stats and settings.")
+    try:
+        bm = load_bm()
+        return bm.arrow_menu("Delete that folder too? This cannot be undone",
+                             ["No, keep the folder", "Yes, delete the folder and the login"], 0) == 1
+    except Exception:
+        return False
+
+
+def delete_workspace() -> str:
+    folder = WORKSPACE_DIR.resolve()
+    if folder in (Path.home().resolve(), Path("/")) or not (folder / "BadgeMaxxer.py").is_file() \
+            or not (folder / "Server" / "server.py").is_file():
+        return f"{folder} does not look like a BadgeMaxxer folder, nothing was deleted"
+    try:
+        bm = load_bm()
+        for name in (*bm.SECRET_FIELDS, "watcher_token"):
+            bm.secret_store.discard(name)
+    except Exception:
+        pass
+    try:
+        shutil.rmtree(folder)
+    except OSError as exc:
+        return f"could not delete it completely ({exc})"
+    return ""
 
 
 def run_streamer() -> int:
@@ -1290,6 +1398,8 @@ def setup_login(bm: Any, app: Any, cfg: dict[str, Any]) -> dict[str, Any] | None
         passed, detail, me = account_check(app)
         if passed:
             ok("account", detail)
+            if "nostore" in bm.secret_store._warned:
+                info("the login is stored in the BadgeMaxxer folder with mode 0600, a server has no desktop keyring")
             return me
         fail("account", detail)
         if "rejected" not in detail:
@@ -1474,7 +1584,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
             return EXIT_FAILED
         ok("services", ", ".join(units))
     launcher = write_launcher()
-    ok("command", f"{launcher}" + ("" if on_path(launcher) else " (log in again so 'badgemaxxer' is found, or call it with the full path)"))
+    ok("command", f"{launcher}" + ("" if on_path(launcher) else " (see the note at the end)"))
     if cfg["tray"]:
         write_autostart()
         if desktop != "tray":
@@ -1493,16 +1603,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
         watch_first_start(started)
 
     title("Done. Commands:")
-    for cmd, what in (("badgemaxxer status", "what runs, LIVE, hours, next Game Time"),
-                      ("badgemaxxer logs", "live log (ctrl+c stops showing it)"),
-                      ("badgemaxxer errors", "only errors of the last 24 hours, with hints"),
-                      ("badgemaxxer stop | start | restart", "stop stays off after a reboot, start turns it on again"),
-                      ("badgemaxxer kill", "hard stop when stop hangs"),
-                      ("badgemaxxer update", "newest release, then the services run again"),
-                      ("badgemaxxer check", "network check (IP, ports, Discord)"),
-                      *((("badgemaxxer tray", "show the tray icon again after Quit tray"),) if cfg["tray"] else ()),
-                      ("badgemaxxer setup", "change these settings")):
-        print(f"  {paint(92, cmd.ljust(36))} {what}")
+    print_commands(cfg, full=False)
     print()
     return EXIT_OK
 
@@ -1937,8 +2038,9 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--no-account", dest="account", action="store_false", help="skip the check with the saved login")
     sub.add_parser("gametime", help="send today's Game Time now")
     sub.add_parser("tray", help="show the server mode in the system tray of this desktop")
-    sub.add_parser("uninstall", help="remove the services (the BadgeMaxxer folder stays)")
+    sub.add_parser("uninstall", help="remove the services, then asks whether to delete the BadgeMaxxer folder")
     sub.add_parser("version", help="show the version")
+    sub.add_parser("help", help="all commands in short")
     run = sub.add_parser("run")
     run.add_argument("part", choices=(*PARTS, "gametime-child"))
     post = sub.add_parser("post-update")
@@ -1950,8 +2052,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command in (None, "help"):
-        parser.print_help()
-        return EXIT_OK
+        return cmd_help(args)
     if args.command == "version":
         print(app_version())
         return EXIT_OK
