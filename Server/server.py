@@ -1137,9 +1137,7 @@ def cmd_post_update(args: argparse.Namespace) -> int:
 
 
 def cmd_gametime(args: argparse.Namespace) -> int:
-    argv = [python_path(), str(GAMETIME_SCRIPT), "--run"]
-    if slot_path(load_config()) is not None:
-        argv = [python_path(), str(Path(__file__).resolve()), "run", "gametime-child"]
+    argv = [python_path(), str(Path(__file__).resolve()), "run", "gametime-child"]
     return subprocess.run(argv, cwd=str(WORKSPACE_DIR)).returncode
 
 
@@ -1266,6 +1264,7 @@ def run_gametime_child() -> int:
     path = slot_path(load_config())
     if path is not None:
         bm.STATE_STORAGE_PATH = path
+    bm.ApplicationController._star_gate = lambda self, quiet=False: True
     spec = importlib.util.spec_from_file_location("badgemaxxer_gametime", GAMETIME_SCRIPT)
     if spec is None or spec.loader is None:
         print(f"cannot load {GAMETIME_SCRIPT}")
@@ -1278,9 +1277,7 @@ def run_gametime_child() -> int:
 
 
 def run_gametime() -> int:
-    argv = [python_path(), str(GAMETIME_SCRIPT), "--run"]
-    if slot_path(load_config()) is not None:
-        argv = [python_path(), str(Path(__file__).resolve()), "run", "gametime-child"]
+    argv = [python_path(), str(Path(__file__).resolve()), "run", "gametime-child"]
     proc = subprocess.Popen(argv, cwd=str(WORKSPACE_DIR),
                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             env=dict(os.environ, NO_COLOR="1"))
@@ -1390,7 +1387,7 @@ def setup_login(bm: Any, app: Any, cfg: dict[str, Any]) -> dict[str, Any] | None
         return None
     for attempt in range(3):
         if not app.state.token:
-            app._prompt_account_token()
+            app._prompt_account_token(token_first=True)
             if not app.state.token:
                 fail("token", "a Discord account token is needed")
                 return None

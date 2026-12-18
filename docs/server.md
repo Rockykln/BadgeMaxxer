@@ -69,9 +69,9 @@ The network check failed
 
 ### 2. Login
 
-- **GitHub login.** On a server there is no browser, so it tells you to log in on your phone or PC: open `https://github.com/login/device` (or scan the QR code in the terminal), log in and type the code shown under it. The code works for 15 minutes. Then BadgeMaxxer checks the star and the follow.
+- **GitHub login.** On a server there is no browser, so it tells you to log in on your phone or PC: open `https://github.com/login/device` (or scan the QR code in the terminal), log in and type the code shown under it. The code works for 15 minutes. Then BadgeMaxxer checks the star and the follow. This is the only time the server mode checks GitHub, the daily Game Time run does not.
 - **Which account.** Only if several accounts are saved in this BadgeMaxxer folder: `Which account should this server use?`
-- **Discord token.** If none is saved, it asks for it and shows how to copy it, same as in the [First start](linux.md#discord-token). In a terminal you paste with Ctrl+Shift+V or Ctrl+V. The cookie is fetched automatically.
+- **Discord login.** If none is saved, it asks how to log in: `Paste a token (recommended)` or `Email and password`. For the token it shows how to copy it, same as in the [First start](linux.md#discord-token). In a terminal you paste with Ctrl+Shift+V or Ctrl+V. With email and password, Discord may want a captcha. A server has no browser to show it, so BadgeMaxxer says so and asks for the token instead. The cookie is fetched automatically.
 - **Account check.** It asks Discord who the token belongs to and prints `logged in as @name (123456789012345678)`. If Discord rejects the token it asks again, up to three times.
 - The BadgeMaxxer help server is joined if the account is not in it yet. If that does not work, it moves on.
 
@@ -185,7 +185,7 @@ If you turned the tray icon on, `badgemaxxer tray` is listed too (`show the tray
 | `gametime` | Sends today's Game Time now, in your terminal. |
 | `tray` | See [Tray icon on a desktop](#tray-icon-on-a-desktop). |
 | `uninstall` | See [Uninstall](#uninstall). |
-| `version` | Prints the version, for example `1.4.3`. |
+| `version` | Prints the version, for example `1.4.2`. |
 
 `badgemaxxer <command> --help` lists the options of one command. `badgemaxxer --help` lists all commands.
 
@@ -200,7 +200,7 @@ badgemaxxer status
 ```
 
 ```text
-  BadgeMaxxer 1.4.3 · server mode
+  BadgeMaxxer 1.4.2 · server mode
     account   @name (123456789012345678)
 
   streamer   running since 16.12. 09:02 (3h 12m) · restarts 0 · autostart on
@@ -253,9 +253,9 @@ badgemaxxer update
 
 It asks GitHub for the newest release, downloads that release's `install.sh`, stops the running services, runs the installer into the same folder (your login, settings and stats stay) and starts the services again. If the installer fails, it says `the installer failed, see above. The old version stays, starting it again ...` and starts the old version.
 
-- If you are already on that version it says `already on 1.4.3`. `--force` installs it anyway.
-- **It never goes back to an older release by itself.** If your version is newer than the newest release, it says so and does nothing: `1.4.3 is newer than the newest release v1.4.1, nothing to do`.
-- `badgemaxxer update --tag v1.4.3` installs exactly that release, also an older one. This is the only way to downgrade.
+- If you are already on that version it says `already on 1.4.2`. `--force` installs it anyway.
+- **It never goes back to an older release by itself.** If your version is newer than the newest release, it says so and does nothing: `1.4.2 is newer than the newest release v1.4.1, nothing to do`.
+- `badgemaxxer update --tag v1.4.2` installs exactly that release, also an older one. This is the only way to downgrade.
 - After the update it checks that the streamer can run (Node.js, `ffmpeg`, packages), writes the service files again and starts what ran before. If the streamer is not ready it says `the streamer is not ready, see above. Fix it, then: badgemaxxer start`.
 
 The installer may ask for your sudo password on Debian and Ubuntu when a system package is missing.

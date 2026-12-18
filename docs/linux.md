@@ -156,7 +156,7 @@ curl -fsSL https://github.com/ItzMeShadow999/BadgeMaxxer/releases/latest/downloa
 
   Installing system packages: python3-venv ffmpeg ...
   System packages installed: python3-venv ffmpeg
-  Release v1.4.3, fetching SHA256SUMS ...
+  Release v1.4.2, fetching SHA256SUMS ...
   Fetching BadgeMaxxer.py ....
   Verified BadgeMaxxer.py (sha256 897e316b6811d531...)
   ...
@@ -200,7 +200,7 @@ less install.sh
 sh install.sh
 ```
 
-To install one exact version, put `BADGEMAXXER_TAG=` and a tag from the Releases page in front, for example `BADGEMAXXER_TAG=v1.4.3 sh install.sh`.
+To install one exact version, put `BADGEMAXXER_TAG=` and a tag from the Releases page in front, for example `BADGEMAXXER_TAG=v1.4.2 sh install.sh`.
 
 ## First start
 
@@ -479,7 +479,7 @@ Pick **Recommended · Stand-ins (real games on the Discord desktop app)**. Badge
 
 Before you start:
 
-- Use the **official Discord app** (Stable, PTB or Canary) from https://discord.com/download (`.deb` or `.tar.gz`) or your distribution's `discord` package, logged in to the same account as BadgeMaxxer.
+- Use the **official Discord app** (Stable, PTB or Canary) from https://discord.com/download (`.deb` or `.tar.gz`) or your distribution's `discord` package, logged in to the same account as BadgeMaxxer. Discord's new desktop app (it runs as `discord-phoenix`) counts as the official app too.
 - **Flatpak Discord does not work**, it cannot see other programs: `✗ discord · Flatpak Discord cannot see other programs, so it never detects games, use the .deb/.rpm/.tar.gz app`.
 - **Snap Discord** works after you allow it once:
 
@@ -488,7 +488,7 @@ sudo snap connect discord:system-observe
 ```
 
 - Start BadgeMaxxer **without sudo**. As root it stops with `BadgeMaxxer runs as root (sudo), Discord only sees games of its own user, start it without sudo`. If Discord already runs as another user, it stops with `Discord runs as another user, it only sees games of its own user, start BadgeMaxxer without sudo`.
-- Other clients (Vesktop, Equibop, Legcord, ArmCord, WebCord) only get a warning: `... is open, but Game Time is only known to count with the official Discord app`.
+- Other clients (Vesktop, Equibop, Legcord, ArmCord, WebCord) work when their **Rich Presence (arRPC)** is on, it is what detects the games there: `✓ discord · Vesktop is open, it detects the games through its Rich Presence`. With it off, BadgeMaxxer stops with `Vesktop is open but its Rich Presence is off, turn on arRPC (Rich Presence) in Vesktop's settings, it detects the games`. Their Flatpak versions cannot see other programs either.
 
 Then:
 
@@ -815,7 +815,7 @@ More problems and fixes for all systems: [Troubleshooting](troubleshooting.md).
 `Could not load release checksums, nothing was installed: could not find the latest release on github.com. ...`: the installer could not reach GitHub. Check your internet connection and run the install command again. If it keeps failing, name the version yourself. Take the newest tag from https://github.com/ItzMeShadow999/BadgeMaxxer/releases, for example:
 
 ```sh
-curl -fsSL https://github.com/ItzMeShadow999/BadgeMaxxer/releases/latest/download/install.sh | BADGEMAXXER_TAG=v1.4.3 sh
+curl -fsSL https://github.com/ItzMeShadow999/BadgeMaxxer/releases/latest/download/install.sh | BADGEMAXXER_TAG=v1.4.2 sh
 ```
 
 `Could not install <file> : download failed` or `... checksum mismatch ...` means a file did not arrive or arrived broken. Nothing was changed, run the install command again.
@@ -865,7 +865,7 @@ The installer could not add packages on Debian or Ubuntu:
 
 ### Stand-ins are not detected
 
-Use the official Discord app, not Flatpak, connect `system-observe` for Snap, and do not use sudo, see [Stand-ins](#stand-ins).
+Use the official Discord app, or another client with Rich Presence (arRPC) on, not Flatpak, connect `system-observe` for Snap, and do not use sudo, see [Stand-ins](#stand-ins).
 
 ### Daily task does not run
 
